@@ -69,7 +69,7 @@ td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-alig
 <main>
   <!-- ============ INÍCIO ============ -->
   <section id="telaInicio">
-    <h1>Revisão CHO</h1>
+    <div class="linha" style="justify-content:space-between"><h1>Revisão CHO</h1><span id="sync" class="suave">Só neste aparelho</span></div>
 
     <div id="caixaOnde" class="caixa onde oculto">
       <div class="suave">Onde você parou</div>
@@ -93,6 +93,7 @@ td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-alig
       </div>
       <div class="linha" style="margin-top:1rem">
         <button class="principal" id="btEstudar">Começar bloco</button>
+        <button id="btCurto">Tenho 10 min</button>
         <select id="filtroBaralho" style="font:inherit;padding:.5rem;border-radius:8px"></select>
       </div>
       <p class="suave" id="fimDoDia"></p>
@@ -118,6 +119,20 @@ td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-alig
       <button id="btRelatorio">Copiar relatório para o Claude</button>
       <button id="btBackup">Baixar backup</button>
       <label class="suave"><input type="file" id="arqBackup" accept=".json"> restaurar backup</label>
+    </div>
+
+    <h2>Sincronizar celular e PC</h2>
+    <div class="caixa">
+      <p class="suave">Os dados ficam no seu Google Drive, na pasta "Revisao CHO". O endereço e a chave ficam salvos só neste aparelho.</p>
+      <label class="suave">Endereço do script (termina em /exec)</label>
+      <input type="text" id="cfgUrl" autocomplete="off" spellcheck="false">
+      <label class="suave">Chave secreta</label>
+      <input type="text" id="cfgChave" autocomplete="off" spellcheck="false">
+      <div class="linha" style="margin-top:.6rem">
+        <button id="btSalvarNuvem">Salvar e sincronizar</button>
+        <button id="btLinkCfg">Copiar link para o outro aparelho</button>
+        <button id="btSairNuvem">Desligar neste aparelho</button>
+      </div>
     </div>
 
     <h2>Ajustes</h2>
@@ -200,11 +215,11 @@ const CFG_PADRAO = {
   novosPorModo: { leve: 0, normal: 10, turbo: 25 }, revisoesPorDia: 9999,
   avisoMin: 25, paradaMin: 35, pausaMin: 5
 };
-const CAMPOS_ANKI = ["estado", "passo", "intervalo", "intervaloLapso", "facilidade", "vence", "reps", "erros", "ultimaNota", "acertosSeguidos"];
+const CAMPOS_ANKI = ["mod", "ordem", "estado", "passo", "intervalo", "intervaloLapso", "facilidade", "vence", "reps", "erros", "ultimaNota", "acertosSeguidos"];
 
 function estadoNovo() {
   return { versao: 1, cfg: structuredClone(CFG_PADRAO), modo: "normal", cartoes: [], log: [],
-           diario: { dia: diaChave(), novos: 0, revs: 0 }, onde: "", ondeEm: 0 };
+           onde: "", ondeEm: 0, baralhosVistos: {} };
 }
 function carregar() {
   try {
@@ -212,14 +227,14 @@ function carregar() {
     if (s && Array.isArray(s.cartoes)) {
       s.cfg = { ...structuredClone(CFG_PADRAO), ...(s.cfg || {}) };
       s.cfg.novosPorModo = { ...CFG_PADRAO.novosPorModo, ...(s.cfg.novosPorModo || {}) };
-      s.log = s.log || []; s.diario = s.diario || { dia: diaChave(), novos: 0, revs: 0 };
+      s.log = s.log || []; s.baralhosVistos = s.baralhosVistos || {}; delete s.diario;
       return s;
     }
   } catch (_) {}
   return estadoNovo();
 }
 let E;   // carregado no fim do script, depois do relógio
-function salvar() { localStorage.setItem(CHAVE, JSON.stringify(E)); }
+function salvar() { localStorage.setItem(CHAVE, JSON.stringify(E)); if (typeof agendarSync === "function") agendarSync(); }
 
 /* ================== RELÓGIO (o dia vira às 4h, como no Anki) ================== */
 let agoraFn = () => Date.now();             // trocado nos testes
@@ -234,8 +249,11 @@ function diaChave() {
   const d = new Date(inicioDoDia(0));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-function garantirDiario() {
-  if (E.diario.dia !== diaChave()) E.diario = { dia: diaChave(), novos: 0, revs: 0 };
+// Quanto já foi feito hoje: contado pelo histórico, que é somado entre celular e PC.
+function feitosHoje() {
+  const ini = inicioDoDia(0); let novos = 0, revs = 0;
+  for (const l of E.log) if (l.t >= ini) { if (l.antes === "novo") novos++; else if (l.antes === "revisao") revs++; }
+  return { novos, revs };
 }
 
 /* ================== MOTOR SM-2 (o mesmo da tabuada, com o botão Fácil) ================== */
@@ -289,17 +307,15 @@ function calcularProximo(c, nota) {
   return n;
 }
 function responder(c, nota) {
-  garantirDiario();
-  if (c.estado === "novo") E.diario.novos++;
-  else if (c.estado === "revisao") E.diario.revs++;
   const estadoAntes = c.estado;
   const n = calcularProximo(c, nota);
   n.reps = (c.reps || 0) + 1;
   n.ultimaNota = nota;
   if (nota === "again") { n.erros = (c.erros || 0) + 1; n.acertosSeguidos = 0; }
   else n.acertosSeguidos = (c.acertosSeguidos || 0) + 1;
+  n.mod = Date.now();
   Object.assign(c, n);
-  E.log.push({ t: agora(), id: c.id, nota, antes: estadoAntes });
+  E.log.push({ u: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), t: agora(), id: c.id, nota, antes: estadoAntes });
   if (E.log.length > 5000) E.log = E.log.slice(-5000);
   salvar();
 }
@@ -315,15 +331,15 @@ let filtro = "todos";
 function lista() { return E.cartoes.filter(c => !c.suspenso && (filtro === "todos" || c.baralho === filtro)); }
 function limiteNovos() { return E.cfg.novosPorModo[E.modo] ?? 10; }
 function proximoCartao() {
-  garantirDiario();
+  const D = feitosHoje();
   const t = agora(), adiante = t + E.cfg.adiantarMin * 60000, L = lista();
   const apr = L.filter(c => (c.estado === "aprendendo" || c.estado === "reaprendendo") && c.vence <= t).sort((a, b) => a.vence - b.vence);
   if (apr.length) return apr[0];
-  if (E.diario.revs < E.cfg.revisoesPorDia) {
+  if (D.revs < E.cfg.revisoesPorDia) {
     const rev = L.filter(c => c.estado === "revisao" && c.vence <= t).sort((a, b) => a.vence - b.vence);
     if (rev.length) return rev[0];
   }
-  if (E.diario.novos < limiteNovos()) {
+  if (D.novos < limiteNovos()) {
     const nov = L.filter(c => c.estado === "novo").sort((a, b) => a.ordem - b.ordem);
     if (nov.length) return nov[0];
   }
@@ -331,12 +347,12 @@ function proximoCartao() {
   return breve[0] || null;
 }
 function contagens() {
-  garantirDiario();
+  const D = feitosHoje();
   const t = agora(), adiante = t + E.cfg.adiantarMin * 60000, L = lista();
   return {
-    novo: Math.min(L.filter(c => c.estado === "novo").length, Math.max(0, limiteNovos() - E.diario.novos)),
+    novo: Math.min(L.filter(c => c.estado === "novo").length, Math.max(0, limiteNovos() - D.novos)),
     apr: L.filter(c => (c.estado === "aprendendo" || c.estado === "reaprendendo") && c.vence <= adiante).length,
-    rev: Math.min(L.filter(c => c.estado === "revisao" && c.vence <= t).length, Math.max(0, E.cfg.revisoesPorDia - E.diario.revs))
+    rev: Math.min(L.filter(c => c.estado === "revisao" && c.vence <= t).length, Math.max(0, E.cfg.revisoesPorDia - D.revs))
   };
 }
 
@@ -353,9 +369,12 @@ function importar(dados) {
     for (const [k, v] of Object.entries(x)) if (!CAMPOS_ANKI.includes(k)) conteudo[k] = v;
     if (!conteudo.baralho) conteudo.baralho = dados.baralho || "Sem baralho";
     const ex = porId.get(x.id);
-    if (ex) { Object.assign(ex, conteudo); atualizados++; }
+    if (ex) {
+      const mudou = Object.entries(conteudo).some(([k, v]) => JSON.stringify(ex[k]) !== JSON.stringify(v));
+      if (mudou) { Object.assign(ex, conteudo); ex.mod = Date.now(); atualizados++; }
+    }
     else {
-      E.cartoes.push({ ...conteudo, ordem: ++ordem, estado: "novo", passo: 0, intervalo: 0, intervaloLapso: 1,
+      E.cartoes.push({ ...conteudo, ordem: ++ordem, mod: Date.now(), estado: "novo", passo: 0, intervalo: 0, intervaloLapso: 1,
                        facilidade: E.cfg.facilidadeInicial, vence: 0, reps: 0, erros: 0, ultimaNota: "", acertosSeguidos: 0 });
       novos++;
     }
@@ -365,12 +384,15 @@ function importar(dados) {
 }
 
 /* ================== CRONÔMETRO DE BLOCO ================== */
-const T = { inicio: 0, pausadoEm: 0, pausadoTotal: 0, avisou: false, timer: null, pausaFim: 0 };
+const T = { inicio: 0, pausadoEm: 0, pausadoTotal: 0, avisou: false, timer: null, pausaFim: 0, curto: false };
+// Bloco normal: aviso e parada dos ajustes. Bloco curto ("Tenho 10 min"): aviso aos 8, parada aos 10, sem pausa obrigatória.
+const avisoMin = () => T.curto ? 8 : E.cfg.avisoMin;
+const paradaMin = () => T.curto ? 10 : E.cfg.paradaMin;
 function blocoAtivo() { return T.inicio > 0; }
 function decorrido() { return (T.pausadoEm || Date.now()) - T.inicio - T.pausadoTotal; }
 function mmss(ms) { const s = Math.max(0, Math.round(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
-function iniciarBloco() {
-  Object.assign(T, { inicio: Date.now(), pausadoEm: 0, pausadoTotal: 0, avisou: false });
+function iniciarBloco(curto = false) {
+  Object.assign(T, { inicio: Date.now(), pausadoEm: 0, pausadoTotal: 0, avisou: false, curto });
   document.getElementById("barraTempo").style.display = "flex";
   document.getElementById("barraTempo").classList.remove("aviso");
   clearInterval(T.timer); T.timer = setInterval(tique, 1000); tique();
@@ -379,13 +401,13 @@ function tique() {
   if (!blocoAtivo()) return;
   const d = decorrido();
   document.getElementById("tempoTxt").textContent = `Bloco ${mmss(d)}` + (T.pausadoEm ? " (pausado)" : "");
-  if (!T.avisou && d >= E.cfg.avisoMin * 60000) {
+  if (!T.avisou && d >= avisoMin() * 60000) {
     T.avisou = true;
     document.getElementById("barraTempo").classList.add("aviso");
-    avisar(`${E.cfg.avisoMin} min: termine o raciocínio atual.`, 6000);
+    avisar(`${avisoMin()} min: termine o raciocínio atual.`, 6000);
     bip();
   }
-  if (d >= E.cfg.paradaMin * 60000) { bip(); pedirOnde("parada"); }
+  if (d >= paradaMin() * 60000 && $("mOnde").style.display !== "flex") { bip(); pedirOnde("parada"); }
 }
 function pararBloco() {
   clearInterval(T.timer); T.inicio = 0;
@@ -401,7 +423,7 @@ let motivoOnde = "";
 function pedirOnde(motivo) {
   motivoOnde = motivo;
   if (T.timer) { clearInterval(T.timer); T.pausadoEm = T.pausadoEm || Date.now(); }
-  document.getElementById("mOndeTitulo").textContent = motivo === "parada" ? `${E.cfg.paradaMin} min: hora de parar` : "Antes de sair";
+  document.getElementById("mOndeTitulo").textContent = motivo === "parada" ? `${paradaMin()} min: hora de parar` : "Antes de sair";
   document.getElementById("btCancelarOnde").classList.toggle("oculto", motivo === "parada");
   document.getElementById("ondeInput").value = "";
   document.getElementById("mOnde").style.display = "flex";
@@ -412,8 +434,10 @@ function salvarOnde() {
   if (!v) { avisar("Escreva pelo menos uma linha."); return; }
   E.onde = v; E.ondeEm = Date.now(); salvar();
   document.getElementById("mOnde").style.display = "none";
+  const eraCurto = T.curto;
   pararBloco();
-  abrirPausa();
+  if (eraCurto) { mostrarTela("inicio"); renderInicio(); avisar("Feito. Cada 10 minutos contam."); }
+  else abrirPausa();
 }
 function abrirPausa() {
   T.pausaFim = Date.now() + E.cfg.pausaMin * 60000;
@@ -513,7 +537,8 @@ function escolherOpcao(i) {
 }
 function darNota(nota) {
   if (!atual) return;
-  responder(atual, nota);
+  const c = E.cartoes.find(x => x.id === atual.id) || atual;
+  responder(c, nota);
   document.querySelectorAll("#notas button").forEach(b => b.disabled = false);
   renderEstudo();
 }
@@ -536,10 +561,86 @@ function relatorio() {
   ].join("\n");
 }
 
+/* ================== SINCRONIZAÇÃO (seu Google Drive, pelo seu Apps Script) ================== */
+const CHAVE_NUVEM = "revisao-cho-nuvem";          // endereço e chave: só neste aparelho, nunca na página
+function nuvem() { try { return JSON.parse(localStorage.getItem(CHAVE_NUVEM)) || {}; } catch (_) { return {}; } }
+function guardarNuvem(url, chave) { localStorage.setItem(CHAVE_NUVEM, JSON.stringify({ url: url.trim(), chave: chave.trim() })); }
+function selo(tipo, txt) { const el = $("sync"); el.textContent = txt; el.style.color = tipo === "ok" ? "var(--certo)" : tipo === "erro" ? "var(--erro)" : ""; }
+
+async function chamar(acao, extra = {}) {
+  const n = nuvem();
+  if (!n.url || !n.chave) throw new Error("sem nuvem");
+  const res = await fetch(n.url, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                                   body: JSON.stringify({ chave: n.chave, acao, ...extra }) });
+  const d = JSON.parse(await res.text());
+  if (!d.ok) throw new Error(d.erro === "chave" ? "chave errada" : (d.erro || "erro no script"));
+  return d;
+}
+
+// Junta o que está neste aparelho (a) com o que está no Drive (b), sem perder nada dos dois.
+function mesclar(a, b) {
+  if (!b || !Array.isArray(b.cartoes)) return a;
+  const m = new Map(a.cartoes.map(c => [c.id, c]));
+  for (const c of b.cartoes) { const x = m.get(c.id); if (!x || (c.mod || 0) > (x.mod || 0)) m.set(c.id, c); }
+  const logs = new Map();
+  for (const l of [...(b.log || []), ...(a.log || [])]) logs.set(l.u || (l.t + "|" + l.id + "|" + l.nota), l);
+  const r = { ...a,
+    cartoes: [...m.values()].sort((x, y) => (x.ordem || 0) - (y.ordem || 0)),
+    log: [...logs.values()].sort((x, y) => x.t - y.t).slice(-5000),
+    baralhosVistos: { ...(a.baralhosVistos || {}) } };
+  for (const [k, v] of Object.entries(b.baralhosVistos || {})) if ((v || 0) > (r.baralhosVistos[k] || 0)) r.baralhosVistos[k] = v;
+  if ((b.ondeEm || 0) > (a.ondeEm || 0)) { r.onde = b.onde; r.ondeEm = b.ondeEm; }
+  return r;
+}
+
+let sincronizando = false, pendente = false, tSync = null;
+function agendarSync(ms = 4000) { if (!nuvem().url) return; if (sincronizando) { pendente = true; return; } clearTimeout(tSync); tSync = setTimeout(sincronizar, ms); }
+async function sincronizar() {
+  if (!nuvem().url) { selo("", "Só neste aparelho"); return; }
+  if (sincronizando) { pendente = true; return; }
+  sincronizando = true; selo("", "Sincronizando…");
+  try {
+    const d = await chamar("ler");
+    E = mesclar(E, d.estado);
+    const bs = (await chamar("baralhos")).baralhos || [];
+    const msgs = [];
+    for (const b of bs) {
+      if ((E.baralhosVistos[b.nome] || 0) >= b.mod) continue;
+      try { msgs.push(`${b.nome}: ${importar(JSON.parse(b.conteudo))}`); E.baralhosVistos[b.nome] = b.mod; }
+      catch (err) { msgs.push(`${b.nome}: não importou (${err.message})`); }
+    }
+    localStorage.setItem(CHAVE, JSON.stringify(E));
+    await chamar("salvar", { estado: E });
+    selo("ok", "Sincronizado " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+    if (msgs.length) avisar("Baralho novo do Drive. " + msgs.join(" | "), 7000);
+    if (!$("telaInicio").classList.contains("oculto")) renderInicio();
+    else { const c = contagens(); $("eNovo").textContent = c.novo; $("eApr").textContent = c.apr; $("eRev").textContent = c.rev; }
+    return true;
+  } catch (err) {
+    selo("erro", err.message === "chave errada" ? "Chave errada" : "Sem conexão: salvo aqui, sincroniza depois");
+    return false;
+  } finally {
+    sincronizando = false;
+    if (pendente) { pendente = false; agendarSync(1500); }
+  }
+}
+
+// Link de configuração: leva endereço e chave no "#" (essa parte nunca é enviada ao servidor do GitHub).
+function lerLinkCfg() {
+  if (!location.hash.startsWith("#cfg=")) return;
+  try {
+    const o = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(5)))));
+    if (o.url && o.chave) { guardarNuvem(o.url, o.chave); avisar("Sincronização configurada neste aparelho.", 5000); }
+  } catch (_) { avisar("Link de configuração inválido."); }
+  history.replaceState(null, "", location.pathname);
+}
+
 /* ================== EVENTOS ================== */
 document.querySelectorAll("#modos button").forEach(b => b.onclick = () => { E.modo = b.dataset.modo; salvar(); renderInicio(); });
 $("filtroBaralho").onchange = e => { filtro = e.target.value; renderInicio(); };
-$("btEstudar").onclick = () => { if (!E.cartoes.length) { avisar("Importe um baralho primeiro."); return; } if (!blocoAtivo()) iniciarBloco(); mostrarTela("estudo"); renderEstudo(); };
+function comecar(curto) { if (!E.cartoes.length) { avisar("Importe um baralho primeiro."); return; } if (!blocoAtivo()) iniciarBloco(curto); mostrarTela("estudo"); renderEstudo(); }
+$("btEstudar").onclick = () => comecar(false);
+$("btCurto").onclick = () => comecar(true);
 $("btVoltar").onclick = () => { mostrarTela("inicio"); renderInicio(); };
 $("btMostrar").onclick = mostrarResposta;
 $("opcoes").onclick = e => { const b = e.target.closest(".opcao"); if (b) escolherOpcao(Number(b.dataset.i)); };
@@ -596,8 +697,26 @@ document.addEventListener("keydown", e => {
   if (mapa[e.key] && !$("resposta").classList.contains("oculto")) { const b = document.querySelector(`#notas [data-nota="${mapa[e.key]}"]`); if (!b.disabled) darNota(mapa[e.key]); }
 });
 
+$("btSalvarNuvem").onclick = async () => {
+  const url = $("cfgUrl").value.trim(), ch = $("cfgChave").value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) { avisar("O endereço deve começar com https://script.google.com/ e terminar em /exec.", 6000); return; }
+  if (ch.length < 16) { avisar("Chave curta demais."); return; }
+  guardarNuvem(url, ch);
+  avisar((await sincronizar()) ? "Pronto: sincronizado com o seu Drive." : "Não conectou. Confira o endereço e a chave.", 5000);
+};
+$("btLinkCfg").onclick = () => {
+  const n = nuvem(); if (!n.url) { avisar("Configure primeiro."); return; }
+  const link = location.origin + location.pathname + "#cfg=" + btoa(unescape(encodeURIComponent(JSON.stringify(n))));
+  navigator.clipboard.writeText(link).then(() => avisar("Link copiado. Abra no outro aparelho uma vez. Não mande para ninguém: ele leva a chave.", 7000));
+};
+$("btSairNuvem").onclick = () => { if (!confirm("Desligar a sincronização neste aparelho? Os dados daqui continuam.")) return; localStorage.removeItem(CHAVE_NUVEM); $("cfgUrl").value = ""; $("cfgChave").value = ""; selo("", "Só neste aparelho"); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); else if (nuvem().url) { clearTimeout(tSync); sincronizar(); } });
+
 E = carregar();
+lerLinkCfg();
+{ const n = nuvem(); $("cfgUrl").value = n.url || ""; $("cfgChave").value = n.chave || ""; }
 renderInicio();
+sincronizar();
 </script>
 </body>
 </html>
