@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisão CHO</title>
+<style>
+:root {
+  --fundo: #fbfaf7; --texto: #1c1c1c; --suave: #5c5c5c; --linha: #dcd8cf;
+  --destaque: #1f4e79; --certo: #1b6e3a; --erro: #a63a2b; --aviso: #8a5a00; --card: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fundo: #16181b; --texto: #ececec; --suave: #a5a8ad; --linha: #34383d;
+          --destaque: #8cb8e6; --certo: #6cc58a; --erro: #e58a7a; --aviso: #e0b35a; --card: #1e2125; }
+}
+* { box-sizing: border-box; }
+html { font-size: 18px; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: system-ui, sans-serif; line-height: 1.5; }
+main { max-width: 38rem; margin: 0 auto; padding: 1rem 1rem 5rem; }
+h1 { font-size: 1.35rem; margin: .2rem 0 1rem; }
+h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; color: var(--destaque); }
+.caixa { background: var(--card); border: 1px solid var(--linha); border-radius: 10px; padding: 1rem; margin: .8rem 0; }
+.suave { color: var(--suave); font-size: .85rem; }
+.linha { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+button { font: inherit; font-size: .95rem; padding: .65rem 1rem; border-radius: 8px; border: 1px solid var(--linha);
+         background: var(--card); color: var(--texto); cursor: pointer; }
+button.principal { background: var(--destaque); color: #fff; border-color: var(--destaque); font-weight: 600; }
+button.sel { outline: 3px solid var(--destaque); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+.contagem { display: flex; gap: 1.2rem; font-variant-numeric: tabular-nums; }
+.contagem b { font-size: 1.4rem; display: block; }
+.c-novo { color: var(--destaque); } .c-apr { color: var(--erro); } .c-rev { color: var(--certo); }
+.onde { border-left: 4px solid var(--aviso); }
+#barraTempo { position: sticky; top: 0; z-index: 5; background: var(--fundo); border-bottom: 1px solid var(--linha);
+              padding: .4rem 1rem; display: none; justify-content: space-between; align-items: center; font-variant-numeric: tabular-nums; }
+#barraTempo.aviso { background: #fff3c4; color: #1c1c1c; }
+.selo { display: inline-block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; padding: .1rem .45rem;
+        border-radius: 99px; border: 1px solid var(--linha); color: var(--suave); margin-right: .3rem; }
+.frente { font-size: 1.15rem; font-family: Georgia, serif; margin: .8rem 0; white-space: pre-wrap; }
+.verso { font-family: Georgia, serif; white-space: pre-wrap; border-top: 1px dashed var(--linha); padding-top: .8rem; }
+.trecho { font-family: Georgia, serif; font-style: italic; border-left: 3px solid var(--linha); padding-left: .7rem; margin: .6rem 0; white-space: pre-wrap; }
+.notas { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin-top: 1rem; }
+.notas button { padding: .6rem .2rem; font-size: .85rem; }
+.notas small { display: block; color: var(--suave); font-size: .72rem; }
+.b-errei { border-color: var(--erro); } .b-facil { border-color: var(--certo); }
+.opcao { display: block; width: 100%; text-align: left; margin: .35rem 0; font-family: Georgia, serif; }
+.opcao.certa { border: 2px solid var(--certo); } .opcao.errada { border: 2px solid var(--erro); }
+textarea, input[type=text], input[type=number] { font: inherit; width: 100%; padding: .55rem; border-radius: 8px; border: 1px solid var(--linha);
+           background: var(--card); color: var(--texto); }
+textarea { min-height: 6rem; }
+.barra { height: .5rem; background: var(--linha); border-radius: 99px; overflow: hidden; }
+.barra > i { display: block; height: 100%; background: var(--certo); }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-align: left; vertical-align: middle; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 20; padding: 1rem; }
+.modal .caixa { max-width: 30rem; width: 100%; }
+#aviso { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: var(--texto); color: var(--fundo);
+         padding: .6rem 1rem; border-radius: 8px; display: none; z-index: 30; max-width: 90vw; }
+.oculto { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="barraTempo">
+  <span id="tempoTxt">Bloco 00:00</span>
+  <span class="linha"><button id="btPausaBloco">Pausar</button><button id="btEncerrar">Encerrar</button></span>
+</div>
+
+<main>
+  <!-- ============ INÍCIO ============ -->
+  <section id="telaInicio">
+    <h1>Revisão CHO</h1>
+
+    <div id="caixaOnde" class="caixa onde oculto">
+      <div class="suave">Onde você parou</div>
+      <div id="ondeTxt"></div>
+    </div>
+
+    <div class="caixa">
+      <div class="suave">Como está a energia hoje?</div>
+      <div class="linha" id="modos" style="margin-top:.4rem">
+        <button data-modo="leve">Leve<br><small>só revisar</small></button>
+        <button data-modo="normal">Normal<br><small>até 10 novos</small></button>
+        <button data-modo="turbo">Turbo<br><small>até 25 novos</small></button>
+      </div>
+    </div>
+
+    <div class="caixa">
+      <div class="contagem">
+        <div><b class="c-novo" id="nNovo">0</b><span class="suave">novos</span></div>
+        <div><b class="c-apr" id="nApr">0</b><span class="suave">aprendendo</span></div>
+        <div><b class="c-rev" id="nRev">0</b><span class="suave">revisar</span></div>
+      </div>
+      <div class="linha" style="margin-top:1rem">
+        <button class="principal" id="btEstudar">Começar bloco</button>
+        <select id="filtroBaralho" style="font:inherit;padding:.5rem;border-radius:8px"></select>
+      </div>
+      <p class="suave" id="fimDoDia"></p>
+    </div>
+
+    <div id="caixaCompetencia" class="caixa oculto"></div>
+
+    <h2>Baralhos</h2>
+    <div id="listaBaralhos" class="suave">Nenhum baralho ainda. Importe o primeiro abaixo.</div>
+
+    <h2>Importar cartões</h2>
+    <div class="caixa">
+      <p class="suave">Cole aqui o JSON que o Claude gerou, ou escolha o arquivo. Reimportar não apaga o progresso.</p>
+      <textarea id="txtImport" placeholder='{"cartoes": [ ... ]}'></textarea>
+      <div class="linha" style="margin-top:.5rem">
+        <button id="btImportTxt">Importar texto</button>
+        <label class="suave"><input type="file" id="arqImport" accept=".json,application/json"> arquivo</label>
+      </div>
+    </div>
+
+    <h2>Relatório e backup</h2>
+    <div class="caixa linha">
+      <button id="btRelatorio">Copiar relatório para o Claude</button>
+      <button id="btBackup">Baixar backup</button>
+      <label class="suave"><input type="file" id="arqBackup" accept=".json"> restaurar backup</label>
+    </div>
+
+    <h2>Ajustes</h2>
+    <div class="caixa">
+      <div class="linha">
+        <label>Aviso (min) <input type="number" id="cfgAviso" min="10" max="60" style="width:5rem"></label>
+        <label>Parada (min) <input type="number" id="cfgParada" min="10" max="90" style="width:5rem"></label>
+        <label>Pausa (min) <input type="number" id="cfgPausa" min="1" max="30" style="width:5rem"></label>
+      </div>
+      <button id="btSalvarCfg" style="margin-top:.6rem">Salvar ajustes</button>
+    </div>
+  </section>
+
+  <!-- ============ ESTUDO ============ -->
+  <section id="telaEstudo" class="oculto">
+    <div class="linha suave" style="justify-content:space-between">
+      <span><span class="c-novo" id="eNovo">0</span> · <span class="c-apr" id="eApr">0</span> · <span class="c-rev" id="eRev">0</span></span>
+      <button id="btVoltar">Voltar ao início</button>
+    </div>
+    <div class="caixa" id="cartao">
+      <div id="selos"></div>
+      <div class="frente" id="frente"></div>
+      <div id="opcoes"></div>
+      <button class="principal" id="btMostrar" style="width:100%">Mostrar resposta</button>
+      <div id="resposta" class="oculto">
+        <div class="verso" id="verso"></div>
+        <div class="trecho" id="trecho"></div>
+        <div class="suave" id="fonte"></div>
+        <div class="notas" id="notas">
+          <button class="b-errei" data-nota="again">Errei<small id="pAgain"></small></button>
+          <button data-nota="hard">Difícil<small id="pHard"></small></button>
+          <button data-nota="good">Bom<small id="pGood"></small></button>
+          <button class="b-facil" data-nota="easy">Fácil<small id="pEasy"></small></button>
+        </div>
+      </div>
+    </div>
+    <div class="caixa oculto" id="semCartao">
+      <p><b>Fila do dia concluída.</b></p>
+      <p class="suave" id="proximoTxt"></p>
+      <button id="btFimFila">Encerrar o bloco</button>
+    </div>
+  </section>
+</main>
+
+<!-- Modal: onde parei -->
+<div class="modal" id="mOnde">
+  <div class="caixa">
+    <h2 style="margin-top:0" id="mOndeTitulo">Antes de sair</h2>
+    <p class="suave">Uma linha: onde você parou e qual é o próximo passo.</p>
+    <input type="text" id="ondeInput" placeholder="Ex.: Res. 5.136 até o art. 7º; próximo: art. 8º e cartões que errei">
+    <div class="linha" style="margin-top:.8rem">
+      <button class="principal" id="btSalvarOnde">Salvar</button>
+      <button id="btCancelarOnde">Continuar estudando</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: pausa -->
+<div class="modal" id="mPausa">
+  <div class="caixa" style="text-align:center">
+    <h2 style="margin-top:0">Pausa</h2>
+    <p>Levante, ande, beba água. Sem celular.</p>
+    <p style="font-size:2.2rem;font-variant-numeric:tabular-nums;margin:.4rem 0" id="pausaTxt">05:00</p>
+    <div class="linha" style="justify-content:center">
+      <button class="principal" id="btNovoBloco" disabled>Começar outro bloco</button>
+      <button id="btParaHoje">Parar por hoje</button>
+    </div>
+  </div>
+</div>
+
+<div id="aviso"></div>
+
+<script>
+"use strict";
+/* ================== ESTADO ================== */
+const CHAVE = "revisao-cho-v1";
+const CFG_PADRAO = {
+  passosMin: [1, 10], intervaloFormatura: 1, intervaloFacil: 4, facilidadeInicial: 2.5,
+  bonusFacil: 1.3, intervaloDificil: 1.2, fatorLapso: 0.5, intervaloMax: 3650, adiantarMin: 20,
+  novosPorModo: { leve: 0, normal: 10, turbo: 25 }, revisoesPorDia: 9999,
+  avisoMin: 25, paradaMin: 35, pausaMin: 5
+};
+const CAMPOS_ANKI = ["estado", "passo", "intervalo", "intervaloLapso", "facilidade", "vence", "reps", "erros", "ultimaNota", "acertosSeguidos"];
+
+function estadoNovo() {
+  return { versao: 1, cfg: structuredClone(CFG_PADRAO), modo: "normal", cartoes: [], log: [],
+           diario: { dia: diaChave(), novos: 0, revs: 0 }, onde: "", ondeEm: 0 };
+}
+function carregar() {
+  try {
+    const s = JSON.parse(localStorage.getItem(CHAVE));
+    if (s && Array.isArray(s.cartoes)) {
+      s.cfg = { ...structuredClone(CFG_PADRAO), ...(s.cfg || {}) };
+      s.cfg.novosPorModo = { ...CFG_PADRAO.novosPorModo, ...(s.cfg.novosPorModo || {}) };
+      s.log = s.log || []; s.diario = s.diario || { dia: diaChave(), novos: 0, revs: 0 };
+      return s;
+    }
+  } catch (_) {}
+  return estadoNovo();
+}
+let E;   // carregado no fim do script, depois do relógio
+function salvar() { localStorage.setItem(CHAVE, JSON.stringify(E)); }
+
+/* ================== RELÓGIO (o dia vira às 4h, como no Anki) ================== */
+let agoraFn = () => Date.now();             // trocado nos testes
+const agora = () => agoraFn();
+function inicioDoDia(diasAFrente = 0) {
+  const d = new Date(agora()); d.setHours(4, 0, 0, 0);
+  if (agora() < d.getTime()) d.setDate(d.getDate() - 1);
+  d.setDate(d.getDate() + diasAFrente);
+  return d.getTime();
+}
+function diaChave() {
+  const d = new Date(inicioDoDia(0));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function garantirDiario() {
+  if (E.diario.dia !== diaChave()) E.diario = { dia: diaChave(), novos: 0, revs: 0 };
+}
+
+/* ================== MOTOR SM-2 (o mesmo da tabuada, com o botão Fácil) ================== */
+function calcularProximo(c, nota) {
+  // devolve uma cópia do cartão com o novo agendamento (não altera o original)
+  const cfg = E.cfg, passos = cfg.passosMin, t = agora();
+  const n = { ...c };
+  const dias = d => inicioDoDia(d);
+  if (n.estado === "novo" || n.estado === "aprendendo") {
+    if (nota === "again") {
+      n.estado = "aprendendo"; n.passo = 0; n.vence = t + passos[0] * 60000;
+    } else if (nota === "hard") {
+      n.estado = "aprendendo";
+      const m = n.passo === 0 && passos.length > 1 ? (passos[0] + passos[1]) / 2 : passos[Math.min(n.passo, passos.length - 1)];
+      n.vence = t + m * 60000;
+    } else if (nota === "easy") {
+      n.estado = "revisao"; n.passo = 0; n.intervalo = cfg.intervaloFacil; n.facilidade = cfg.facilidadeInicial;
+      n.vence = dias(n.intervalo);
+    } else {
+      const prox = n.estado === "novo" ? 1 : n.passo + 1;
+      if (prox < passos.length) { n.estado = "aprendendo"; n.passo = prox; n.vence = t + passos[prox] * 60000; }
+      else { n.estado = "revisao"; n.passo = 0; n.intervalo = cfg.intervaloFormatura; n.facilidade = cfg.facilidadeInicial; n.vence = dias(n.intervalo); }
+    }
+  } else if (n.estado === "reaprendendo") {
+    if (nota === "again") { n.vence = t + passos[0] * 60000; }
+    else if (nota === "hard") { n.vence = t + passos[passos.length - 1] * 60000; }
+    else {
+      n.estado = "revisao";
+      n.intervalo = Math.max(1, n.intervaloLapso || 1) + (nota === "easy" ? 1 : 0);
+      n.vence = dias(n.intervalo);
+    }
+  } else { // revisao
+    const iv = n.intervalo || 1;
+    if (nota === "again") {
+      n.estado = "reaprendendo"; n.facilidade = Math.max(1.3, +(n.facilidade - 0.2).toFixed(2));
+      n.intervaloLapso = Math.max(1, Math.round(iv * cfg.fatorLapso));
+      n.vence = t + passos[passos.length - 1] * 60000;
+    } else if (nota === "hard") {
+      n.facilidade = Math.max(1.3, +(n.facilidade - 0.15).toFixed(2));
+      n.intervalo = Math.min(cfg.intervaloMax, Math.max(iv + 1, Math.round(iv * cfg.intervaloDificil)));
+      n.vence = dias(n.intervalo);
+    } else if (nota === "easy") {
+      n.facilidade = +(n.facilidade + 0.15).toFixed(2);
+      n.intervalo = Math.min(cfg.intervaloMax, Math.max(iv + 2, Math.round(iv * n.facilidade * cfg.bonusFacil)));
+      n.vence = dias(n.intervalo);
+    } else {
+      n.intervalo = Math.min(cfg.intervaloMax, Math.max(iv + 1, Math.round(iv * n.facilidade)));
+      n.vence = dias(n.intervalo);
+    }
+  }
+  return n;
+}
+function responder(c, nota) {
+  garantirDiario();
+  if (c.estado === "novo") E.diario.novos++;
+  else if (c.estado === "revisao") E.diario.revs++;
+  const estadoAntes = c.estado;
+  const n = calcularProximo(c, nota);
+  n.reps = (c.reps || 0) + 1;
+  n.ultimaNota = nota;
+  if (nota === "again") { n.erros = (c.erros || 0) + 1; n.acertosSeguidos = 0; }
+  else n.acertosSeguidos = (c.acertosSeguidos || 0) + 1;
+  Object.assign(c, n);
+  E.log.push({ t: agora(), id: c.id, nota, antes: estadoAntes });
+  if (E.log.length > 5000) E.log = E.log.slice(-5000);
+  salvar();
+}
+function rotuloEspera(c, nota) {
+  const n = calcularProximo(c, nota);
+  const ms = n.vence - agora();
+  if (n.estado === "revisao") return `${n.intervalo} dia${n.intervalo > 1 ? "s" : ""}`;
+  return `${Math.max(1, Math.round(ms / 60000))} min`;
+}
+
+/* ================== FILA DO DIA ================== */
+let filtro = "todos";
+function lista() { return E.cartoes.filter(c => !c.suspenso && (filtro === "todos" || c.baralho === filtro)); }
+function limiteNovos() { return E.cfg.novosPorModo[E.modo] ?? 10; }
+function proximoCartao() {
+  garantirDiario();
+  const t = agora(), adiante = t + E.cfg.adiantarMin * 60000, L = lista();
+  const apr = L.filter(c => (c.estado === "aprendendo" || c.estado === "reaprendendo") && c.vence <= t).sort((a, b) => a.vence - b.vence);
+  if (apr.length) return apr[0];
+  if (E.diario.revs < E.cfg.revisoesPorDia) {
+    const rev = L.filter(c => c.estado === "revisao" && c.vence <= t).sort((a, b) => a.vence - b.vence);
+    if (rev.length) return rev[0];
+  }
+  if (E.diario.novos < limiteNovos()) {
+    const nov = L.filter(c => c.estado === "novo").sort((a, b) => a.ordem - b.ordem);
+    if (nov.length) return nov[0];
+  }
+  const breve = L.filter(c => (c.estado === "aprendendo" || c.estado === "reaprendendo") && c.vence <= adiante).sort((a, b) => a.vence - b.vence);
+  return breve[0] || null;
+}
+function contagens() {
+  garantirDiario();
+  const t = agora(), adiante = t + E.cfg.adiantarMin * 60000, L = lista();
+  return {
+    novo: Math.min(L.filter(c => c.estado === "novo").length, Math.max(0, limiteNovos() - E.diario.novos)),
+    apr: L.filter(c => (c.estado === "aprendendo" || c.estado === "reaprendendo") && c.vence <= adiante).length,
+    rev: Math.min(L.filter(c => c.estado === "revisao" && c.vence <= t).length, Math.max(0, E.cfg.revisoesPorDia - E.diario.revs))
+  };
+}
+
+/* ================== IMPORTAÇÃO ================== */
+function importar(dados) {
+  const lst = Array.isArray(dados) ? dados : (dados.cartoes || []);
+  if (!lst.length) throw new Error("Nenhum cartão encontrado (esperado {\"cartoes\": [...]}).");
+  let novos = 0, atualizados = 0;
+  const porId = new Map(E.cartoes.map(c => [c.id, c]));
+  let ordem = E.cartoes.reduce((m, c) => Math.max(m, c.ordem || 0), 0);
+  for (const x of lst) {
+    if (!x.id || !x.frente) throw new Error("Cartão sem id ou sem frente: " + JSON.stringify(x).slice(0, 80));
+    const conteudo = {};
+    for (const [k, v] of Object.entries(x)) if (!CAMPOS_ANKI.includes(k)) conteudo[k] = v;
+    if (!conteudo.baralho) conteudo.baralho = dados.baralho || "Sem baralho";
+    const ex = porId.get(x.id);
+    if (ex) { Object.assign(ex, conteudo); atualizados++; }
+    else {
+      E.cartoes.push({ ...conteudo, ordem: ++ordem, estado: "novo", passo: 0, intervalo: 0, intervaloLapso: 1,
+                       facilidade: E.cfg.facilidadeInicial, vence: 0, reps: 0, erros: 0, ultimaNota: "", acertosSeguidos: 0 });
+      novos++;
+    }
+  }
+  salvar();
+  return `${novos} cartões novos, ${atualizados} atualizados.`;
+}
+
+/* ================== CRONÔMETRO DE BLOCO ================== */
+const T = { inicio: 0, pausadoEm: 0, pausadoTotal: 0, avisou: false, timer: null, pausaFim: 0 };
+function blocoAtivo() { return T.inicio > 0; }
+function decorrido() { return (T.pausadoEm || Date.now()) - T.inicio - T.pausadoTotal; }
+function mmss(ms) { const s = Math.max(0, Math.round(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
+function iniciarBloco() {
+  Object.assign(T, { inicio: Date.now(), pausadoEm: 0, pausadoTotal: 0, avisou: false });
+  document.getElementById("barraTempo").style.display = "flex";
+  document.getElementById("barraTempo").classList.remove("aviso");
+  clearInterval(T.timer); T.timer = setInterval(tique, 1000); tique();
+}
+function tique() {
+  if (!blocoAtivo()) return;
+  const d = decorrido();
+  document.getElementById("tempoTxt").textContent = `Bloco ${mmss(d)}` + (T.pausadoEm ? " (pausado)" : "");
+  if (!T.avisou && d >= E.cfg.avisoMin * 60000) {
+    T.avisou = true;
+    document.getElementById("barraTempo").classList.add("aviso");
+    avisar(`${E.cfg.avisoMin} min: termine o raciocínio atual.`, 6000);
+    bip();
+  }
+  if (d >= E.cfg.paradaMin * 60000) { bip(); pedirOnde("parada"); }
+}
+function pararBloco() {
+  clearInterval(T.timer); T.inicio = 0;
+  document.getElementById("barraTempo").style.display = "none";
+}
+function bip() {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+        o.frequency.value = 660; g.gain.value = .08; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .35); } catch (_) {}
+}
+
+/* ================== ONDE PAREI ================== */
+let motivoOnde = "";
+function pedirOnde(motivo) {
+  motivoOnde = motivo;
+  if (T.timer) { clearInterval(T.timer); T.pausadoEm = T.pausadoEm || Date.now(); }
+  document.getElementById("mOndeTitulo").textContent = motivo === "parada" ? `${E.cfg.paradaMin} min: hora de parar` : "Antes de sair";
+  document.getElementById("btCancelarOnde").classList.toggle("oculto", motivo === "parada");
+  document.getElementById("ondeInput").value = "";
+  document.getElementById("mOnde").style.display = "flex";
+  setTimeout(() => document.getElementById("ondeInput").focus(), 50);
+}
+function salvarOnde() {
+  const v = document.getElementById("ondeInput").value.trim();
+  if (!v) { avisar("Escreva pelo menos uma linha."); return; }
+  E.onde = v; E.ondeEm = Date.now(); salvar();
+  document.getElementById("mOnde").style.display = "none";
+  pararBloco();
+  abrirPausa();
+}
+function abrirPausa() {
+  T.pausaFim = Date.now() + E.cfg.pausaMin * 60000;
+  const bt = document.getElementById("btNovoBloco"); bt.disabled = true;
+  document.getElementById("mPausa").style.display = "flex";
+  const it = setInterval(() => {
+    const r = T.pausaFim - Date.now();
+    document.getElementById("pausaTxt").textContent = mmss(r);
+    if (r <= 0) { clearInterval(it); bt.disabled = false; bip(); }
+  }, 500);
+  T.pausaIt = it;
+}
+
+/* ================== TELAS ================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+function avisar(msg, ms = 3000) { const a = $("aviso"); a.textContent = msg; a.style.display = "block"; clearTimeout(a._t); a._t = setTimeout(() => a.style.display = "none", ms); }
+function mostrarTela(qual) { $("telaInicio").classList.toggle("oculto", qual !== "inicio"); $("telaEstudo").classList.toggle("oculto", qual !== "estudo"); window.scrollTo(0, 0); }
+
+function baralhos() {
+  const m = new Map();
+  for (const c of E.cartoes) {
+    const b = m.get(c.baralho) || { total: 0, firmes: 0, vistos: 0 };
+    b.total++; if (c.reps > 0) b.vistos++;
+    if (c.estado === "revisao" && c.intervalo >= 21) b.firmes++;
+    m.set(c.baralho, b);
+  }
+  return m;
+}
+function competencia() {
+  // cartões que você já errou e agora acerta 3 vezes seguidas
+  const recuperados = E.cartoes.filter(c => c.erros > 0 && c.acertosSeguidos >= 3);
+  const semana = agora() - 7 * 864e5;
+  const respostas = E.log.filter(l => l.t >= semana && l.antes === "revisao");
+  const acertos = respostas.filter(l => l.nota !== "again").length;
+  return { recuperados, retencao: respostas.length ? Math.round(100 * acertos / respostas.length) : null, nRev: respostas.length };
+}
+function renderInicio() {
+  document.querySelectorAll("#modos button").forEach(b => b.classList.toggle("sel", b.dataset.modo === E.modo));
+  const sel = $("filtroBaralho"); const bs = baralhos();
+  sel.innerHTML = `<option value="todos">Todos os baralhos</option>` + [...bs.keys()].map(k => `<option ${k === filtro ? "selected" : ""}>${esc(k)}</option>`).join("");
+  const c = contagens();
+  $("nNovo").textContent = c.novo; $("nApr").textContent = c.apr; $("nRev").textContent = c.rev;
+  const vazio = !c.novo && !c.apr && !c.rev;
+  $("fimDoDia").textContent = !E.cartoes.length ? "" : vazio ? "Nada para hoje neste filtro. Bom sinal." : "";
+  if (E.onde) { $("caixaOnde").classList.remove("oculto"); $("ondeTxt").textContent = E.onde + "  ·  " + new Date(E.ondeEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); }
+  else $("caixaOnde").classList.add("oculto");
+  $("listaBaralhos").innerHTML = bs.size ? `<table><tr><th>Baralho</th><th>Cartões</th><th>Firmes</th><th style="width:30%"></th></tr>` +
+    [...bs].map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.vistos}/${b.total}</td><td>${b.firmes}</td><td><div class="barra"><i style="width:${Math.round(100 * b.firmes / b.total)}%"></i></div></td></tr>`).join("") +
+    `</table><p class="suave">Firme = em revisão com intervalo de 21 dias ou mais.</p>` : "Nenhum baralho ainda. Importe o primeiro abaixo.";
+  const k = competencia();
+  const partes = [];
+  if (k.recuperados.length) partes.push(`<b>${k.recuperados.length}</b> cartão(ões) que você já errou agora saem certos 3 vezes seguidas.`);
+  if (k.retencao !== null) partes.push(`Nos últimos 7 dias você lembrou <b>${k.retencao}%</b> das revisões (${k.nRev}). Meta: acima de 70%.`);
+  $("caixaCompetencia").innerHTML = partes.join("<br>");
+  $("caixaCompetencia").classList.toggle("oculto", !partes.length);
+  $("cfgAviso").value = E.cfg.avisoMin; $("cfgParada").value = E.cfg.paradaMin; $("cfgPausa").value = E.cfg.pausaMin;
+}
+
+let atual = null, respondidoMC = false;
+const NOMES_TIPO = { explicar: "explicar", contrastar: "contrastar", aplicar: "aplicar a um caso", "achar-erro": "achar o erro", "prever-banca": "prever a banca", multipla: "múltipla escolha", "certo-errado": "certo ou errado" };
+function renderEstudo() {
+  const c = contagens();
+  $("eNovo").textContent = c.novo; $("eApr").textContent = c.apr; $("eRev").textContent = c.rev;
+  atual = proximoCartao(); respondidoMC = false;
+  $("cartao").classList.toggle("oculto", !atual); $("semCartao").classList.toggle("oculto", !!atual);
+  if (!atual) {
+    const futuros = lista().filter(x => x.estado !== "novo").sort((a, b) => a.vence - b.vence);
+    $("proximoTxt").textContent = futuros.length ? "Próximo cartão vence em " + new Date(futuros[0].vence).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) + "." : "";
+    return;
+  }
+  $("selos").innerHTML = [atual.disciplina, NOMES_TIPO[atual.tipo] || atual.tipo, atual.estado === "novo" ? "novo" : null]
+    .filter(Boolean).map(s => `<span class="selo">${esc(s)}</span>`).join("") +
+    `<div class="suave" style="margin-top:.3rem">${esc(atual.norma || "")}${atual.dispositivo ? ", " + esc(atual.dispositivo) : ""}</div>`;
+  $("frente").textContent = atual.frente;
+  $("verso").textContent = atual.verso || "";
+  $("trecho").textContent = atual.trecho_oficial || ""; $("trecho").classList.toggle("oculto", !atual.trecho_oficial);
+  $("fonte").textContent = (atual.provas && atual.provas.length ? "Já caiu: " + atual.provas.join(", ") : "") + (atual.aula ? `  ·  Aula ${atual.aula}` : "");
+  $("resposta").classList.add("oculto");
+  const temOpcoes = Array.isArray(atual.opcoes) && atual.opcoes.length;
+  $("btMostrar").classList.toggle("oculto", !!temOpcoes);
+  $("opcoes").innerHTML = temOpcoes ? atual.opcoes.map((o, i) => `<button class="opcao" data-i="${i}">${String.fromCharCode(65 + i)}) ${esc(o)}</button>`).join("") : "";
+  $("notas").classList.remove("oculto");
+  for (const [n, id] of [["again", "pAgain"], ["hard", "pHard"], ["good", "pGood"], ["easy", "pEasy"]]) $(id).textContent = rotuloEspera(atual, n);
+}
+function mostrarResposta() { $("btMostrar").classList.add("oculto"); $("resposta").classList.remove("oculto"); }
+function escolherOpcao(i) {
+  if (respondidoMC) return; respondidoMC = true;
+  const certa = Number(atual.gabarito);
+  document.querySelectorAll(".opcao").forEach(b => { const j = Number(b.dataset.i); if (j === certa) b.classList.add("certa"); else if (j === i) b.classList.add("errada"); });
+  mostrarResposta();
+  if (i !== certa) {   // errou: o app marca sozinho
+    document.querySelectorAll("#notas button").forEach(b => b.disabled = b.dataset.nota !== "again");
+  } else {
+    document.querySelectorAll("#notas button").forEach(b => b.disabled = b.dataset.nota === "again");
+  }
+}
+function darNota(nota) {
+  if (!atual) return;
+  responder(atual, nota);
+  document.querySelectorAll("#notas button").forEach(b => b.disabled = false);
+  renderEstudo();
+}
+
+/* ================== RELATÓRIO ================== */
+function relatorio() {
+  const k = competencia(), bs = baralhos(), hoje = new Date(agora()).toLocaleDateString("pt-BR");
+  const errados = E.cartoes.filter(c => c.erros > 0).sort((a, b) => b.erros - a.erros).slice(0, 10);
+  const semana = agora() - 7 * 864e5, logS = E.log.filter(l => l.t >= semana);
+  const diasEstudo = new Set(logS.map(l => new Date(l.t - 4 * 36e5).toDateString())).size;
+  return [
+    `RELATÓRIO REVISÃO CHO, ${hoje}`,
+    `Modo de hoje: ${E.modo}. Respostas nos últimos 7 dias: ${logS.length}, em ${diasEstudo} dia(s).`,
+    k.retencao !== null ? `Retenção nas revisões (7 dias): ${k.retencao}% de ${k.nRev}.` : "Retenção: ainda sem revisões.",
+    `Onde parei: ${E.onde || "(vazio)"}`,
+    "", "BARALHOS (vistos/total, firmes):",
+    ...[...bs].map(([n, b]) => `- ${n}: ${b.vistos}/${b.total}, firmes ${b.firmes}`),
+    "", "MAIS ERRADOS:",
+    ...(errados.length ? errados.map(c => `- [${c.id}] ${c.erros} erro(s), ${c.estado}${c.intervalo ? ", " + c.intervalo + " d" : ""}: ${c.frente.slice(0, 90)}`) : ["- nenhum"])
+  ].join("\n");
+}
+
+/* ================== EVENTOS ================== */
+document.querySelectorAll("#modos button").forEach(b => b.onclick = () => { E.modo = b.dataset.modo; salvar(); renderInicio(); });
+$("filtroBaralho").onchange = e => { filtro = e.target.value; renderInicio(); };
+$("btEstudar").onclick = () => { if (!E.cartoes.length) { avisar("Importe um baralho primeiro."); return; } if (!blocoAtivo()) iniciarBloco(); mostrarTela("estudo"); renderEstudo(); };
+$("btVoltar").onclick = () => { mostrarTela("inicio"); renderInicio(); };
+$("btMostrar").onclick = mostrarResposta;
+$("opcoes").onclick = e => { const b = e.target.closest(".opcao"); if (b) escolherOpcao(Number(b.dataset.i)); };
+$("notas").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) darNota(b.dataset.nota); };
+$("btEncerrar").onclick = () => pedirOnde("sair");
+$("btFimFila").onclick = () => pedirOnde("sair");
+$("btPausaBloco").onclick = () => {
+  if (T.pausadoEm) { T.pausadoTotal += Date.now() - T.pausadoEm; T.pausadoEm = 0; $("btPausaBloco").textContent = "Pausar"; T.timer = setInterval(tique, 1000); }
+  else { T.pausadoEm = Date.now(); clearInterval(T.timer); $("btPausaBloco").textContent = "Retomar"; }
+  tique();
+};
+$("btSalvarOnde").onclick = salvarOnde;
+$("ondeInput").onkeydown = e => { if (e.key === "Enter") salvarOnde(); };
+$("btCancelarOnde").onclick = () => {
+  $("mOnde").style.display = "none";
+  if (T.pausadoEm) { T.pausadoTotal += Date.now() - T.pausadoEm; T.pausadoEm = 0; T.timer = setInterval(tique, 1000); }
+};
+$("btNovoBloco").onclick = () => { clearInterval(T.pausaIt); $("mPausa").style.display = "none"; iniciarBloco(); mostrarTela("estudo"); renderEstudo(); };
+$("btParaHoje").onclick = () => { clearInterval(T.pausaIt); $("mPausa").style.display = "none"; mostrarTela("inicio"); renderInicio(); };
+$("btImportTxt").onclick = () => {
+  try { avisar(importar(JSON.parse($("txtImport").value)), 4000); $("txtImport").value = ""; renderInicio(); }
+  catch (err) { avisar("Não importou: " + err.message, 6000); }
+};
+$("arqImport").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { try { avisar(importar(JSON.parse(t)), 4000); renderInicio(); } catch (err) { avisar("Não importou: " + err.message, 6000); } });
+  e.target.value = "";
+};
+$("btRelatorio").onclick = () => { const r = relatorio(); navigator.clipboard.writeText(r).then(() => avisar("Relatório copiado. Cole na conversa com o Claude."), () => { $("txtImport").value = r; avisar("Não consegui copiar; o relatório está na caixa de importação."); }); };
+$("btBackup").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "application/json" }));
+  a.download = `backup-revisao-cho-${diaChave()}.json`; a.click();
+};
+$("arqBackup").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    try { const d = JSON.parse(t); if (!Array.isArray(d.cartoes) || !d.cfg) throw new Error("não parece um backup deste app");
+          if (!confirm(`Substituir tudo pelo backup (${d.cartoes.length} cartões)?`)) return;
+          localStorage.setItem(CHAVE, JSON.stringify(d)); E = carregar(); renderInicio(); avisar("Backup restaurado."); }
+    catch (err) { avisar("Backup inválido: " + err.message, 6000); }
+  });
+  e.target.value = "";
+};
+$("btSalvarCfg").onclick = () => {
+  const a = +$("cfgAviso").value, p = +$("cfgParada").value, z = +$("cfgPausa").value;
+  if (!(a > 0 && p > a && z > 0)) { avisar("A parada precisa ser maior que o aviso."); return; }
+  Object.assign(E.cfg, { avisoMin: a, paradaMin: p, pausaMin: z }); salvar(); avisar("Ajustes salvos.");
+};
+document.addEventListener("keydown", e => {
+  if ($("telaEstudo").classList.contains("oculto") || $("mOnde").style.display === "flex" || !atual) return;
+  if (e.key === " " && !$("btMostrar").classList.contains("oculto")) { e.preventDefault(); mostrarResposta(); }
+  const mapa = { "1": "again", "2": "hard", "3": "good", "4": "easy" };
+  if (mapa[e.key] && !$("resposta").classList.contains("oculto")) { const b = document.querySelector(`#notas [data-nota="${mapa[e.key]}"]`); if (!b.disabled) darNota(mapa[e.key]); }
+});
+
+E = carregar();
+renderInicio();
+</script>
+</body>
+</html>
