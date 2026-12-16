@@ -36,6 +36,17 @@ button:disabled { opacity: .45; cursor: default; }
 .contagem b { font-size: 1.4rem; display: block; }
 .c-novo { color: var(--destaque); } .c-apr { color: var(--erro); } .c-rev { color: var(--certo); }
 .onde { border-left: 4px solid var(--aviso); }
+.aula { border-left: 4px solid var(--destaque); }
+.aula h3 { margin: .2rem 0 .6rem; font-size: 1.1rem; }
+.aula .botoes-grandes { margin-top: .6rem; }
+.aula a.bt { display: block; text-align: center; text-decoration: none; color: inherit; font-weight: 600; padding: .9rem .4rem;
+             border: 1px solid var(--linha); border-radius: 8px; background: var(--card); }
+.aula a.bt small { display: block; font-size: .72rem; font-weight: 400; opacity: .8; }
+.aula .feita { color: var(--certo); font-weight: 600; }
+.item-aula { border-bottom: 1px solid var(--linha); padding: .7rem 0; color: var(--texto, inherit); }
+.item-aula .linha { margin-top: .4rem; }
+.item-aula a { font-weight: 600; text-decoration: none; color: inherit; padding: .65rem 1rem; border: 1px solid var(--linha);
+               border-radius: 8px; background: var(--card); }
 #barraTempo { position: sticky; top: 0; z-index: 5; background: var(--fundo); border-bottom: 1px solid var(--linha);
               padding: .4rem 1rem; display: none; justify-content: space-between; align-items: center; font-variant-numeric: tabular-nums; }
 #barraTempo.aviso { background: #fff3c4; color: #1c1c1c; }
@@ -108,6 +119,8 @@ details summary { cursor: pointer; font-weight: 600; }
         <div id="ondeTxt"></div>
       </div>
 
+      <div id="caixaAula" class="caixa aula oculto"></div>
+
       <div class="caixa">
         <div class="contagem">
           <div><b class="c-novo" id="nNovo">0</b><span class="suave">novos</span></div>
@@ -134,9 +147,12 @@ details summary { cursor: pointer; font-weight: 600; }
 
     <!-- ABA BARALHOS -->
     <div class="aba oculto" id="abaBaralhos">
+      <h2>Aulas</h2>
+      <p class="suave">A ordem é sempre: 1) ler ou ouvir a aula, 2) fazer o retorno com o Claude, 3) tocar em "Já estudei" para liberar os cartões.</p>
+      <div id="listaAulas" class="suave">Nenhuma aula ainda.</div>
       <h2>Baralhos</h2>
       <div id="listaBaralhos" class="suave">Nenhum baralho ainda.</div>
-      <p class="suave">Baralhos novos chegam sozinhos pela pasta do seu Drive.</p>
+      <p class="suave">Aulas e baralhos novos chegam sozinhos pela pasta do seu Drive.</p>
       <details class="caixa">
         <summary>Importar à mão (colar ou arquivo)</summary>
         <p class="suave">Cole o JSON que o Claude gerou, ou escolha o arquivo. Reimportar não apaga o progresso.</p>
@@ -192,7 +208,7 @@ details summary { cursor: pointer; font-weight: 600; }
         <button id="btBackup">Baixar backup</button>
         <label class="suave">Restaurar backup <input type="file" id="arqBackup" accept=".json"></label>
       </div>
-      <p class="suave" style="text-align:center">Revisão CHO · versão 3</p>
+      <p class="suave" style="text-align:center">Revisão CHO · versão 4</p>
     </div>
   </section>
 
@@ -229,7 +245,7 @@ details summary { cursor: pointer; font-weight: 600; }
 
 <nav id="abas">
   <button data-aba="abaEstudar" class="ativa"><svg viewBox="0 0 24 24"><path d="M4 5h11a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z"/><path d="M8 9h6M8 13h6"/></svg>Estudar</button>
-  <button data-aba="abaBaralhos"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="13" height="15" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg>Baralhos</button>
+  <button data-aba="abaBaralhos"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="13" height="15" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg>Aulas</button>
   <button data-aba="abaProgresso"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progresso</button>
   <button data-aba="abaAjustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>
 </nav>
@@ -276,7 +292,7 @@ const CAMPOS_ANKI = ["mod", "ordem", "estado", "passo", "intervalo", "intervaloL
 
 function estadoNovo() {
   return { versao: 1, cfg: structuredClone(CFG_PADRAO), modo: "normal", cartoes: [], log: [],
-           onde: "", ondeEm: 0, baralhosVistos: {} };
+           onde: "", ondeEm: 0, baralhosVistos: {}, aulas: {}, aulasFeitas: {} };
 }
 function carregar() {
   try {
@@ -285,6 +301,7 @@ function carregar() {
       s.cfg = { ...structuredClone(CFG_PADRAO), ...(s.cfg || {}) };
       s.cfg.novosPorModo = { ...CFG_PADRAO.novosPorModo, ...(s.cfg.novosPorModo || {}) };
       s.log = s.log || []; s.baralhosVistos = s.baralhosVistos || {}; delete s.diario;
+      s.aulas = s.aulas || {}; s.aulasFeitas = s.aulasFeitas || {};
       return s;
     }
   } catch (_) {}
@@ -385,7 +402,9 @@ function rotuloEspera(c, nota) {
 
 /* ================== FILA DO DIA ================== */
 let filtro = "todos";
-function lista() { return E.cartoes.filter(c => !c.suspenso && (filtro === "todos" || c.baralho === filtro)); }
+// Aula primeiro: cartões novos de um baralho que tem aula só entram depois de "Já estudei".
+function aulaLiberada(baralho) { return !E.aulas[baralho] || !!E.aulasFeitas[baralho]; }
+function lista() { return E.cartoes.filter(c => !c.suspenso && (filtro === "todos" || c.baralho === filtro) && (c.estado !== "novo" || aulaLiberada(c.baralho))); }
 function limiteNovos() { return E.cfg.novosPorModo[E.modo] ?? 10; }
 function proximoCartao() {
   const D = feitosHoje();
@@ -418,6 +437,10 @@ function importar(dados) {
   const lst = Array.isArray(dados) ? dados : (dados.cartoes || []);
   if (!lst.length) throw new Error("Nenhum cartão encontrado (esperado {\"cartoes\": [...]}).");
   let novos = 0, atualizados = 0;
+  if (dados.aula && dados.baralho) {
+    const a = { ...dados.aula, ordem: dados.aula.ordem || dados.aula.numero || 0 };
+    if (JSON.stringify(E.aulas[dados.baralho]) !== JSON.stringify(a)) E.aulas[dados.baralho] = a;
+  }
   const porId = new Map(E.cartoes.map(c => [c.id, c]));
   let ordem = E.cartoes.reduce((m, c) => Math.max(m, c.ordem || 0), 0);
   for (const x of lst) {
@@ -537,6 +560,42 @@ function competencia() {
   const acertos = respostas.filter(l => l.nota !== "again").length;
   return { recuperados, retencao: respostas.length ? Math.round(100 * acertos / respostas.length) : null, nRev: respostas.length };
 }
+function aulasEmOrdem() {
+  return Object.entries(E.aulas).map(([baralho, a]) => ({ baralho, ...a }))
+    .sort((x, y) => (x.ordem || 0) - (y.ordem || 0) || x.baralho.localeCompare(y.baralho));
+}
+function botoesAula(a) {
+  return (a.texto ? `<a class="bt" href="${esc(a.texto)}" target="_blank" rel="noopener">Ler a aula<small>abre no Documentos</small></a>` : "") +
+         (a.audio ? `<a class="bt" href="${esc(a.audio)}" target="_blank" rel="noopener">Ouvir a aula<small>abre no Drive</small></a>` : "");
+}
+function renderAulas(bs) {
+  const lst = aulasEmOrdem();
+  // Aba Estudar: a próxima aula ainda não estudada, com os 3 passos.
+  const prox = lst.find(a => !E.aulasFeitas[a.baralho]);
+  const cx = $("caixaAula");
+  if (prox) {
+    const travados = E.cartoes.filter(c => c.baralho === prox.baralho && c.estado === "novo").length;
+    cx.innerHTML = `<div class="suave">Aula de hoje · passo 1 de 3</div><h3>${esc(prox.titulo || prox.baralho)}</h3>
+      <div class="suave">${prox.minutos ? prox.minutos + " min · " : ""}leia ou ouça, e responda o teste de memória no fim do texto.</div>
+      <div class="botoes-grandes">${botoesAula(prox)}</div>
+      <p class="suave" style="margin:.8rem 0 .4rem">Passo 2: escreva 3 linhas do que aprendeu e explique ao Claude. Passo 3: libere os cartões.</p>
+      <button class="principal" style="width:100%" data-feita="${esc(prox.baralho)}">Já estudei: liberar ${travados ? travados + " cartões" : "os cartões"}</button>`;
+    cx.classList.remove("oculto");
+  } else cx.classList.add("oculto");
+  // Aba Aulas: todas, com o estado de cada uma.
+  $("listaAulas").innerHTML = lst.length ? lst.map(a => {
+    const b = bs.get(a.baralho) || { total: 0, vistos: 0, firmes: 0 };
+    const feita = E.aulasFeitas[a.baralho];
+    return `<div class="item-aula"><b>${esc(a.titulo || a.baralho)}</b>
+      <div class="suave">${feita ? `<span class="feita">Estudada em ${new Date(feita).toLocaleDateString("pt-BR")}</span>` : "Ainda não estudada: cartões novos esperando"} · cartões ${b.vistos}/${b.total}, ${b.firmes} firmes</div>
+      <div class="linha">${a.texto ? `<a href="${esc(a.texto)}" target="_blank" rel="noopener">Ler</a>` : ""}${a.audio ? `<a href="${esc(a.audio)}" target="_blank" rel="noopener">Ouvir</a>` : ""}
+      ${feita ? "" : `<button data-feita="${esc(a.baralho)}">Já estudei</button>`}</div></div>`;
+  }).join("") : "Nenhuma aula ainda. Elas chegam pelo Drive junto com o baralho.";
+}
+function marcarAulaFeita(baralho) {
+  E.aulasFeitas[baralho] = Date.now(); salvar(); renderInicio();
+  avisar("Cartões liberados. Eles entram no próximo bloco.", 4000);
+}
 function renderInicio() {
   document.querySelectorAll("#modos button").forEach(b => b.classList.toggle("sel", b.dataset.modo === E.modo));
   const sel = $("filtroBaralho"); const bs = baralhos();
@@ -544,9 +603,13 @@ function renderInicio() {
   const c = contagens();
   $("nNovo").textContent = c.novo; $("nApr").textContent = c.apr; $("nRev").textContent = c.rev;
   const vazio = !c.novo && !c.apr && !c.rev;
-  $("fimDoDia").textContent = !E.cartoes.length ? "" : vazio ? "Nada para hoje neste filtro. Bom sinal." : "";
+  const travados = E.cartoes.filter(x => x.estado === "novo" && !aulaLiberada(x.baralho) && (filtro === "todos" || x.baralho === filtro)).length;
+  $("fimDoDia").textContent = !E.cartoes.length ? "" :
+    travados ? `${travados} cartões novos esperando você estudar a aula acima.` :
+    vazio ? "Nada para hoje neste filtro. Bom sinal." : "";
   if (E.onde) { $("caixaOnde").classList.remove("oculto"); $("ondeTxt").textContent = E.onde + "  ·  " + new Date(E.ondeEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); }
   else $("caixaOnde").classList.add("oculto");
+  renderAulas(bs);
   $("listaBaralhos").innerHTML = bs.size ? `<table><tr><th>Baralho</th><th>Cartões</th><th>Firmes</th><th style="width:30%"></th></tr>` +
     [...bs].map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.vistos}/${b.total}</td><td>${b.firmes}</td><td><div class="barra"><i style="width:${Math.round(100 * b.firmes / b.total)}%"></i></div></td></tr>`).join("") +
     `</table><p class="suave">Firme = em revisão com intervalo de 21 dias ou mais.</p>` : "Nenhum baralho ainda.";
@@ -657,6 +720,9 @@ function mesclar(a, b) {
     baralhosVistos: { ...(a.baralhosVistos || {}) } };
   for (const [k, v] of Object.entries(b.baralhosVistos || {})) if ((v || 0) > (r.baralhosVistos[k] || 0)) r.baralhosVistos[k] = v;
   if ((b.ondeEm || 0) > (a.ondeEm || 0)) { r.onde = b.onde; r.ondeEm = b.ondeEm; }
+  r.aulas = { ...(b.aulas || {}), ...(a.aulas || {}) };
+  r.aulasFeitas = { ...(a.aulasFeitas || {}) };
+  for (const [k, v] of Object.entries(b.aulasFeitas || {})) if ((v || 0) > (r.aulasFeitas[k] || 0)) r.aulasFeitas[k] = v;
   return r;
 }
 
@@ -709,6 +775,7 @@ $("filtroBaralho").onchange = e => { filtro = e.target.value; renderInicio(); };
 function comecar(curto) { if (!E.cartoes.length) { avisar("Importe um baralho primeiro."); return; } if (!blocoAtivo()) iniciarBloco(curto); mostrarTela("estudo"); renderEstudo(); }
 $("btEstudar").onclick = () => comecar(false);
 $("btCurto").onclick = () => comecar(true);
+$("telaInicio").addEventListener("click", e => { const b = e.target.closest("[data-feita]"); if (b) marcarAulaFeita(b.dataset.feita); });
 $("btVoltar").onclick = () => { mostrarTela("inicio"); renderInicio(); };
 $("btMostrar").onclick = mostrarResposta;
 $("opcoes").onclick = e => { const b = e.target.closest(".opcao"); if (b) escolherOpcao(Number(b.dataset.i)); };

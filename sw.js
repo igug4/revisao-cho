@@ -1,5 +1,5 @@
 // Deixa o app abrir sem internet. Sempre tenta a versão nova primeiro; sem rede, usa a guardada.
-const CACHE = "revisao-cho-v3";
+const CACHE = "revisao-cho-v4";
 const ARQUIVOS = ["./", "./index.html", "./manifest.json", "./icone-192.png", "./icone-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
