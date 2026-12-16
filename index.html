@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Revisão CHO</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4e79">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root {
   --fundo: #fbfaf7; --texto: #1c1c1c; --suave: #5c5c5c; --linha: #dcd8cf;
@@ -57,6 +62,31 @@ td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-alig
 #aviso { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); background: var(--texto); color: var(--fundo);
          padding: .6rem 1rem; border-radius: 8px; display: none; z-index: 30; max-width: 90vw; }
 .oculto { display: none !important; }
+
+/* ---- layout de app: topo fixo e abas embaixo ---- */
+main { padding-bottom: 6.5rem; }
+.topo { position: sticky; top: 0; z-index: 4; background: var(--fundo); display: flex; justify-content: space-between; align-items: center;
+        padding: .6rem 0 .4rem; border-bottom: 1px solid var(--linha); margin-bottom: .6rem; }
+.topo h1 { margin: 0; }
+#abas { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(4, 1fr);
+        background: var(--card); border-top: 1px solid var(--linha); padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom)); }
+#abas button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: .15rem; font-size: .72rem;
+               color: var(--suave); padding: .35rem 0; border-radius: 10px; }
+#abas svg { width: 1.45rem; height: 1.45rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#abas button.ativa { color: var(--destaque); background: color-mix(in srgb, var(--destaque) 12%, transparent); font-weight: 600; }
+body.estudando #abas { display: none; }
+.botoes-grandes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-top: 1rem; }
+.botoes-grandes button { padding: .9rem .4rem; font-size: 1rem; }
+button small { display: block; font-size: .72rem; font-weight: 400; opacity: .8; }
+.seletor { font: inherit; width: 100%; margin-top: .6rem; padding: .55rem; border-radius: 8px; border: 1px solid var(--linha); background: var(--card); color: var(--texto); }
+.segmentado { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; margin-top: .5rem; }
+.segmentado button { padding: .55rem .2rem; }
+.pilha { display: grid; gap: .5rem; margin-top: .6rem; }
+.grade3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; font-size: .85rem; }
+.grade3 input { margin-top: .2rem; }
+details summary { cursor: pointer; font-weight: 600; }
+.errado { padding: .5rem 0; border-bottom: 1px solid var(--linha); font-size: .9rem; }
+.errado .suave { display: block; }
 </style>
 </head>
 <body>
@@ -69,80 +99,100 @@ td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-alig
 <main>
   <!-- ============ INÍCIO ============ -->
   <section id="telaInicio">
-    <div class="linha" style="justify-content:space-between"><h1>Revisão CHO</h1><span id="sync" class="suave">Só neste aparelho</span></div>
+    <header class="topo"><h1>Revisão CHO</h1><span id="sync" class="suave">Só neste aparelho</span></header>
 
-    <div id="caixaOnde" class="caixa onde oculto">
-      <div class="suave">Onde você parou</div>
-      <div id="ondeTxt"></div>
-    </div>
+    <!-- ABA ESTUDAR -->
+    <div class="aba" id="abaEstudar">
+      <div id="caixaOnde" class="caixa onde oculto">
+        <div class="suave">Onde você parou</div>
+        <div id="ondeTxt"></div>
+      </div>
 
-    <div class="caixa">
-      <div class="suave">Como está a energia hoje?</div>
-      <div class="linha" id="modos" style="margin-top:.4rem">
-        <button data-modo="leve">Leve<br><small>só revisar</small></button>
-        <button data-modo="normal">Normal<br><small>até 10 novos</small></button>
-        <button data-modo="turbo">Turbo<br><small>até 25 novos</small></button>
+      <div class="caixa">
+        <div class="contagem">
+          <div><b class="c-novo" id="nNovo">0</b><span class="suave">novos</span></div>
+          <div><b class="c-apr" id="nApr">0</b><span class="suave">aprendendo</span></div>
+          <div><b class="c-rev" id="nRev">0</b><span class="suave">revisar</span></div>
+        </div>
+        <div class="botoes-grandes">
+          <button class="principal" id="btEstudar">Começar bloco<small>25 a 35 min</small></button>
+          <button id="btCurto">Tenho 10 min<small>só uns cartões</small></button>
+        </div>
+        <select id="filtroBaralho" class="seletor"></select>
+        <p class="suave" id="fimDoDia"></p>
+      </div>
+
+      <div class="caixa">
+        <div class="suave">Como está a energia hoje?</div>
+        <div class="segmentado" id="modos">
+          <button data-modo="leve">Leve<small>só revisar</small></button>
+          <button data-modo="normal">Normal<small>até 10 novos</small></button>
+          <button data-modo="turbo">Turbo<small>até 25 novos</small></button>
+        </div>
       </div>
     </div>
 
-    <div class="caixa">
-      <div class="contagem">
-        <div><b class="c-novo" id="nNovo">0</b><span class="suave">novos</span></div>
-        <div><b class="c-apr" id="nApr">0</b><span class="suave">aprendendo</span></div>
-        <div><b class="c-rev" id="nRev">0</b><span class="suave">revisar</span></div>
-      </div>
-      <div class="linha" style="margin-top:1rem">
-        <button class="principal" id="btEstudar">Começar bloco</button>
-        <button id="btCurto">Tenho 10 min</button>
-        <select id="filtroBaralho" style="font:inherit;padding:.5rem;border-radius:8px"></select>
-      </div>
-      <p class="suave" id="fimDoDia"></p>
+    <!-- ABA BARALHOS -->
+    <div class="aba oculto" id="abaBaralhos">
+      <h2>Baralhos</h2>
+      <div id="listaBaralhos" class="suave">Nenhum baralho ainda.</div>
+      <p class="suave">Baralhos novos chegam sozinhos pela pasta do seu Drive.</p>
+      <details class="caixa">
+        <summary>Importar à mão (colar ou arquivo)</summary>
+        <p class="suave">Cole o JSON que o Claude gerou, ou escolha o arquivo. Reimportar não apaga o progresso.</p>
+        <textarea id="txtImport" placeholder='{"cartoes": [ ... ]}'></textarea>
+        <div class="linha" style="margin-top:.5rem">
+          <button id="btImportTxt">Importar texto</button>
+          <label class="suave"><input type="file" id="arqImport" accept=".json,application/json"> arquivo</label>
+        </div>
+      </details>
     </div>
 
-    <div id="caixaCompetencia" class="caixa oculto"></div>
-
-    <h2>Baralhos</h2>
-    <div id="listaBaralhos" class="suave">Nenhum baralho ainda. Importe o primeiro abaixo.</div>
-
-    <h2>Importar cartões</h2>
-    <div class="caixa">
-      <p class="suave">Cole aqui o JSON que o Claude gerou, ou escolha o arquivo. Reimportar não apaga o progresso.</p>
-      <textarea id="txtImport" placeholder='{"cartoes": [ ... ]}'></textarea>
-      <div class="linha" style="margin-top:.5rem">
-        <button id="btImportTxt">Importar texto</button>
-        <label class="suave"><input type="file" id="arqImport" accept=".json,application/json"> arquivo</label>
-      </div>
-    </div>
-
-    <h2>Relatório e backup</h2>
-    <div class="caixa linha">
-      <button id="btRelatorio">Copiar relatório para o Claude</button>
-      <button id="btBackup">Baixar backup</button>
-      <label class="suave"><input type="file" id="arqBackup" accept=".json"> restaurar backup</label>
-    </div>
-
-    <h2>Sincronizar celular e PC</h2>
-    <div class="caixa">
-      <p class="suave">Os dados ficam no seu Google Drive, na pasta "Revisao CHO". O endereço e a chave ficam salvos só neste aparelho.</p>
-      <label class="suave">Endereço do script (termina em /exec)</label>
-      <input type="text" id="cfgUrl" autocomplete="off" spellcheck="false">
-      <label class="suave">Chave secreta</label>
-      <input type="text" id="cfgChave" autocomplete="off" spellcheck="false">
-      <div class="linha" style="margin-top:.6rem">
-        <button id="btSalvarNuvem">Salvar e sincronizar</button>
-        <button id="btLinkCfg">Copiar link para o outro aparelho</button>
-        <button id="btSairNuvem">Desligar neste aparelho</button>
+    <!-- ABA PROGRESSO -->
+    <div class="aba oculto" id="abaProgresso">
+      <h2>Progresso</h2>
+      <div id="caixaCompetencia" class="caixa">Ainda sem revisões. Depois dos primeiros dias, aparece aqui o que você já domina.</div>
+      <h2>Para reforçar</h2>
+      <div id="listaErrados" class="suave">Nenhum cartão errado ainda.</div>
+      <div class="caixa">
+        <p class="suave" style="margin-top:0">Mande o relatório para o Claude ajustar os próximos cartões.</p>
+        <button class="principal" id="btRelatorio">Copiar relatório para o Claude</button>
       </div>
     </div>
 
-    <h2>Ajustes</h2>
-    <div class="caixa">
-      <div class="linha">
-        <label>Aviso (min) <input type="number" id="cfgAviso" min="10" max="60" style="width:5rem"></label>
-        <label>Parada (min) <input type="number" id="cfgParada" min="10" max="90" style="width:5rem"></label>
-        <label>Pausa (min) <input type="number" id="cfgPausa" min="1" max="30" style="width:5rem"></label>
+    <!-- ABA AJUSTES -->
+    <div class="aba oculto" id="abaAjustes">
+      <h2>Sincronizar celular e PC</h2>
+      <details class="caixa" id="detNuvem">
+        <summary id="resumoNuvem">Configuração</summary>
+        <p class="suave">Os dados ficam no seu Google Drive, na pasta "Revisao CHO". O endereço e a chave ficam salvos só neste aparelho.</p>
+        <label class="suave">Endereço do script (termina em /exec)</label>
+        <input type="text" id="cfgUrl" autocomplete="off" spellcheck="false">
+        <label class="suave">Chave secreta</label>
+        <input type="password" id="cfgChave" autocomplete="off" spellcheck="false">
+        <div class="pilha">
+          <button id="btSalvarNuvem">Salvar e sincronizar</button>
+          <button id="btLinkCfg">Copiar link para o outro aparelho</button>
+          <button id="btSairNuvem">Desligar neste aparelho</button>
+        </div>
+      </details>
+
+      <h2>Cronômetro</h2>
+      <div class="caixa">
+        <div class="grade3">
+          <label>Aviso (min)<input type="number" id="cfgAviso" min="10" max="60"></label>
+          <label>Parada (min)<input type="number" id="cfgParada" min="10" max="90"></label>
+          <label>Pausa (min)<input type="number" id="cfgPausa" min="1" max="30"></label>
+        </div>
+        <button id="btSalvarCfg" style="margin-top:.6rem">Salvar</button>
       </div>
-      <button id="btSalvarCfg" style="margin-top:.6rem">Salvar ajustes</button>
+
+      <h2>Backup</h2>
+      <div class="caixa pilha">
+        <button id="btBackup">Baixar backup</button>
+        <label class="suave">Restaurar backup <input type="file" id="arqBackup" accept=".json"></label>
+      </div>
+      <p class="suave" style="text-align:center">Revisão CHO · versão 3</p>
     </div>
   </section>
 
@@ -176,6 +226,13 @@ td, th { padding: .35rem .3rem; border-bottom: 1px solid var(--linha); text-alig
     </div>
   </section>
 </main>
+
+<nav id="abas">
+  <button data-aba="abaEstudar" class="ativa"><svg viewBox="0 0 24 24"><path d="M4 5h11a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z"/><path d="M8 9h6M8 13h6"/></svg>Estudar</button>
+  <button data-aba="abaBaralhos"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="13" height="15" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg>Baralhos</button>
+  <button data-aba="abaProgresso"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progresso</button>
+  <button data-aba="abaAjustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Ajustes</button>
+</nav>
 
 <!-- Modal: onde parei -->
 <div class="modal" id="mOnde">
@@ -455,7 +512,12 @@ function abrirPausa() {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 function avisar(msg, ms = 3000) { const a = $("aviso"); a.textContent = msg; a.style.display = "block"; clearTimeout(a._t); a._t = setTimeout(() => a.style.display = "none", ms); }
-function mostrarTela(qual) { $("telaInicio").classList.toggle("oculto", qual !== "inicio"); $("telaEstudo").classList.toggle("oculto", qual !== "estudo"); window.scrollTo(0, 0); }
+function mostrarTela(qual) { $("telaInicio").classList.toggle("oculto", qual !== "inicio"); $("telaEstudo").classList.toggle("oculto", qual !== "estudo"); document.body.classList.toggle("estudando", qual === "estudo"); window.scrollTo(0, 0); }
+function abrirAba(id) {
+  document.querySelectorAll(".aba").forEach(a => a.classList.toggle("oculto", a.id !== id));
+  document.querySelectorAll("#abas button").forEach(b => b.classList.toggle("ativa", b.dataset.aba === id));
+  mostrarTela("inicio"); renderInicio();
+}
 
 function baralhos() {
   const m = new Map();
@@ -487,13 +549,18 @@ function renderInicio() {
   else $("caixaOnde").classList.add("oculto");
   $("listaBaralhos").innerHTML = bs.size ? `<table><tr><th>Baralho</th><th>Cartões</th><th>Firmes</th><th style="width:30%"></th></tr>` +
     [...bs].map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.vistos}/${b.total}</td><td>${b.firmes}</td><td><div class="barra"><i style="width:${Math.round(100 * b.firmes / b.total)}%"></i></div></td></tr>`).join("") +
-    `</table><p class="suave">Firme = em revisão com intervalo de 21 dias ou mais.</p>` : "Nenhum baralho ainda. Importe o primeiro abaixo.";
+    `</table><p class="suave">Firme = em revisão com intervalo de 21 dias ou mais.</p>` : "Nenhum baralho ainda.";
   const k = competencia();
   const partes = [];
   if (k.recuperados.length) partes.push(`<b>${k.recuperados.length}</b> cartão(ões) que você já errou agora saem certos 3 vezes seguidas.`);
   if (k.retencao !== null) partes.push(`Nos últimos 7 dias você lembrou <b>${k.retencao}%</b> das revisões (${k.nRev}). Meta: acima de 70%.`);
-  $("caixaCompetencia").innerHTML = partes.join("<br>");
-  $("caixaCompetencia").classList.toggle("oculto", !partes.length);
+  const bsv = [...bs.values()], firmes = bsv.reduce((a, b) => a + b.firmes, 0), vistos = bsv.reduce((a, b) => a + b.vistos, 0);
+  if (vistos) partes.unshift(`Você já estudou <b>${vistos}</b> cartão(ões); <b>${firmes}</b> estão firmes.`);
+  $("caixaCompetencia").innerHTML = partes.length ? partes.join("<br>") : "Ainda sem revisões. Depois dos primeiros dias, aparece aqui o que você já domina.";
+  const errados = E.cartoes.filter(c => c.erros > 0).sort((a, b) => b.erros - a.erros).slice(0, 10);
+  $("listaErrados").innerHTML = errados.length ? errados.map(c => `<div class="errado">${esc(c.frente)}<span class="suave">${c.erros} erro(s) · ${esc(c.norma || c.baralho)}${c.dispositivo ? ", " + esc(c.dispositivo) : ""}</span></div>`).join("") : "Nenhum cartão errado ainda.";
+  const nv = nuvem();
+  $("resumoNuvem").textContent = nv.url ? "Ligada neste aparelho (toque para ver)" : "Desligada: toque para configurar";
   $("cfgAviso").value = E.cfg.avisoMin; $("cfgParada").value = E.cfg.paradaMin; $("cfgPausa").value = E.cfg.pausaMin;
 }
 
@@ -636,6 +703,7 @@ function lerLinkCfg() {
 }
 
 /* ================== EVENTOS ================== */
+document.querySelectorAll("#abas button").forEach(b => b.onclick = () => abrirAba(b.dataset.aba));
 document.querySelectorAll("#modos button").forEach(b => b.onclick = () => { E.modo = b.dataset.modo; salvar(); renderInicio(); });
 $("filtroBaralho").onchange = e => { filtro = e.target.value; renderInicio(); };
 function comecar(curto) { if (!E.cartoes.length) { avisar("Importe um baralho primeiro."); return; } if (!blocoAtivo()) iniciarBloco(curto); mostrarTela("estudo"); renderEstudo(); }
@@ -712,6 +780,7 @@ $("btLinkCfg").onclick = () => {
 $("btSairNuvem").onclick = () => { if (!confirm("Desligar a sincronização neste aparelho? Os dados daqui continuam.")) return; localStorage.removeItem(CHAVE_NUVEM); $("cfgUrl").value = ""; $("cfgChave").value = ""; selo("", "Só neste aparelho"); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); else if (nuvem().url) { clearTimeout(tSync); sincronizar(); } });
 
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 E = carregar();
 lerLinkCfg();
 { const n = nuvem(); $("cfgUrl").value = n.url || ""; $("cfgChave").value = n.chave || ""; }
